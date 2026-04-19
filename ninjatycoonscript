@@ -3,6 +3,7 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local player = Players.LocalPlayer
+local mouse = player:GetMouse()
 
 -- Состояния
 local flySpeed = 60
@@ -12,6 +13,7 @@ local flying = false
 local noclipActive = false
 local espActive = false
 local infJumpActive = false
+local ctrlDeleteActive = true -- Всегда включено по умолчанию
 local menuVisible = true
 local BIND_KEY = Enum.KeyCode.Semicolon
 local FLY_BIND = Enum.KeyCode.F
@@ -31,7 +33,6 @@ mainFrame.BackgroundColor3 = Color3.new(1, 1, 1)
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = screenGui
 
--- ГРАДИЕНТ (Черный -> Фиолетовый -> Черный)
 local uiGradient = Instance.new("UIGradient")
 uiGradient.Color = ColorSequence.new({
     ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
@@ -45,13 +46,12 @@ local mainStroke = Instance.new("UIStroke", mainFrame)
 mainStroke.Thickness = 2; mainStroke.Color = Color3.fromRGB(150, 50, 255); mainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 15)
 
--- Хедер
 local header = Instance.new("Frame", mainFrame)
 header.Size = UDim2.new(1, 0, 0, 50); header.BackgroundTransparency = 1
 local title = Instance.new("TextLabel", header)
 title.Size = UDim2.new(1, 0, 1, 0); title.Text = "SKICKER NIGGA"; title.TextColor3 = Color3.new(1, 1, 1); title.Font = Enum.Font.GothamBold; title.TextSize = 22; title.BackgroundTransparency = 1
 
--- Перетаскивание
+-- Drag Logic
 local dragging, dragStart, startPos
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true; dragStart = input.Position; startPos = mainFrame.Position end
@@ -64,18 +64,15 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 UserInputService.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end)
 
--- Навигация
 local nav = Instance.new("Frame", mainFrame)
 nav.Size = UDim2.new(0.9, 0, 0, 40); nav.Position = UDim2.new(0.05, 0, 0, 55); nav.BackgroundColor3 = Color3.new(0, 0, 0); nav.BackgroundTransparency = 0.6
 Instance.new("UICorner", nav).CornerRadius = UDim.new(0, 8)
 
 local farmTabBtn = Instance.new("TextButton", nav)
 farmTabBtn.Size = UDim2.new(0.5, 0, 1, 0); farmTabBtn.Text = "AUTOFARM"; farmTabBtn.TextColor3 = Color3.new(1,1,1); farmTabBtn.BackgroundTransparency = 1; farmTabBtn.Font = Enum.Font.GothamBold; farmTabBtn.TextSize = 16
-
 local otherTabBtn = Instance.new("TextButton", nav)
 otherTabBtn.Size = UDim2.new(0.5, 0, 1, 0); otherTabBtn.Position = UDim2.new(0.5, 0, 0, 0); otherTabBtn.Text = "OTHER"; otherTabBtn.TextColor3 = Color3.fromRGB(180,180,180); otherTabBtn.BackgroundTransparency = 1; otherTabBtn.Font = Enum.Font.GothamBold; otherTabBtn.TextSize = 16
 
--- Страницы
 local farmPage = Instance.new("ScrollingFrame", mainFrame)
 farmPage.Size = UDim2.new(1, -30, 1, -120); farmPage.Position = UDim2.new(0, 15, 0, 110); farmPage.BackgroundTransparency = 1; farmPage.ScrollBarThickness = 0
 local otherPage = Instance.new("ScrollingFrame", mainFrame)
@@ -94,16 +91,12 @@ local function createToggle(parent, text, callback)
     btn.Text = (text == "UNLOAD") and "UNLOAD" or (text .. ": OFF")
     btn.TextColor3 = Color3.new(1, 1, 1); btn.Font = Enum.Font.GothamBold; btn.TextSize = 16
     Instance.new("UICorner", btn); local s = Instance.new("UIStroke", btn); s.Color = Color3.fromRGB(255, 255, 255); s.Transparency = 0.8
-    
     local function updateVisuals(newState)
         active = newState
-        if text ~= "BIND FLY" and text ~= "ONE-TIME STEAL" and text ~= "UNLOAD" then
-            btn.Text = text .. ": " .. (active and "ON" or "OFF")
-        end
+        if text ~= "BIND FLY" and text ~= "ONE-TIME STEAL" and text ~= "UNLOAD" then btn.Text = text .. ": " .. (active and "ON" or "OFF") end
         TweenService:Create(btn, TweenInfo.new(0.3), {BackgroundTransparency = active and 0.85 or 0.92}):Play()
         TweenService:Create(s, TweenInfo.new(0.3), {Transparency = active and 0.4 or 0.8}):Play()
     end
-
     btn.MouseButton1Click:Connect(function() updateVisuals(not active) callback(active, btn) end)
     return btn, updateVisuals
 end
@@ -146,13 +139,13 @@ end)
 -- [OTHER]
 local flyBindBtn = createToggle(otherPage, "BIND FLY", function(_, btn) isBindingFly = true; btn.Text = "PRESS KEY..." end)
 flyBindBtn.Text = "BIND FLY: [" .. FLY_BIND.Name .. "]"
-
 local flyBtn, updateFlyVisuals = createToggle(otherPage, "FLY", function(state) 
     flying = state 
     if player.Character and player.Character:FindFirstChildOfClass("Humanoid") then player.Character:FindFirstChildOfClass("Humanoid").PlatformStand = flying end
 end)
 flyButtonReference = updateFlyVisuals
 
+createToggle(otherPage, "CTRL + CLICK DELETE", function(state) ctrlDeleteActive = state end)
 createToggle(otherPage, "ESP PLAYERS", function(state) espActive = state end)
 createToggle(otherPage, "INF JUMP", function(state) infJumpActive = state end)
 createToggle(otherPage, "NOCLIP", function(state) noclipActive = state end)
@@ -165,6 +158,15 @@ createToggle(otherPage, "UNLOAD", function()
     if player.Character and player.Character:FindFirstChildOfClass("Humanoid") then player.Character:FindFirstChildOfClass("Humanoid").PlatformStand = false end
     for _, p in pairs(Players:GetPlayers()) do if p.Character and p.Character:FindFirstChild("ESPHighlight") then p.Character.ESPHighlight:Destroy() end end
     screenGui:Destroy()
+end)
+
+-- CTRL DELETE LOGIC
+mouse.Button1Down:Connect(function()
+    if ctrlDeleteActive and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+        if mouse.Target then
+            mouse.Target:Destroy()
+        end
+    end
 end)
 
 -- ЛОГИКА
@@ -218,7 +220,6 @@ UserInputService.InputBegan:Connect(function(input, gpe)
         menuVisible = not menuVisible; mainFrame.Visible = menuVisible
     end
 end)
-
 UserInputService.JumpRequest:Connect(function() if infJumpActive and player.Character then player.Character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping") end end)
 
 local function createNotify()
