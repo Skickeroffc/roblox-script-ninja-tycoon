@@ -1,0 +1,231 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local player = Players.LocalPlayer
+
+-- Состояния
+local flySpeed = 60
+local walkSpeedValue = 16
+local walkSpeedEnabled = false
+local flying = false
+local noclipActive = false
+local espActive = false
+local infJumpActive = false
+local menuVisible = true
+local BIND_KEY = Enum.KeyCode.Semicolon
+local FLY_BIND = Enum.KeyCode.F
+local isBindingFly = false
+local flyButtonReference = nil
+
+-- Создание GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SkickerNigga"
+screenGui.ResetOnSpawn = false
+pcall(function() screenGui.Parent = player:WaitForChild("PlayerGui") end)
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 350, 0, 450)
+mainFrame.Position = UDim2.new(0.5, -175, 0.5, -225)
+mainFrame.BackgroundColor3 = Color3.new(1, 1, 1)
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+-- ГРАДИЕНТ (Черный -> Фиолетовый -> Черный)
+local uiGradient = Instance.new("UIGradient")
+uiGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(120, 0, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0))
+})
+uiGradient.Rotation = 90
+uiGradient.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke", mainFrame)
+mainStroke.Thickness = 2; mainStroke.Color = Color3.fromRGB(150, 50, 255); mainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 15)
+
+-- Хедер
+local header = Instance.new("Frame", mainFrame)
+header.Size = UDim2.new(1, 0, 0, 50); header.BackgroundTransparency = 1
+local title = Instance.new("TextLabel", header)
+title.Size = UDim2.new(1, 0, 1, 0); title.Text = "SKICKER NIGGA"; title.TextColor3 = Color3.new(1, 1, 1); title.Font = Enum.Font.GothamBold; title.TextSize = 22; title.BackgroundTransparency = 1
+
+-- Перетаскивание
+local dragging, dragStart, startPos
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true; dragStart = input.Position; startPos = mainFrame.Position end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end)
+
+-- Навигация
+local nav = Instance.new("Frame", mainFrame)
+nav.Size = UDim2.new(0.9, 0, 0, 40); nav.Position = UDim2.new(0.05, 0, 0, 55); nav.BackgroundColor3 = Color3.new(0, 0, 0); nav.BackgroundTransparency = 0.6
+Instance.new("UICorner", nav).CornerRadius = UDim.new(0, 8)
+
+local farmTabBtn = Instance.new("TextButton", nav)
+farmTabBtn.Size = UDim2.new(0.5, 0, 1, 0); farmTabBtn.Text = "AUTOFARM"; farmTabBtn.TextColor3 = Color3.new(1,1,1); farmTabBtn.BackgroundTransparency = 1; farmTabBtn.Font = Enum.Font.GothamBold; farmTabBtn.TextSize = 16
+
+local otherTabBtn = Instance.new("TextButton", nav)
+otherTabBtn.Size = UDim2.new(0.5, 0, 1, 0); otherTabBtn.Position = UDim2.new(0.5, 0, 0, 0); otherTabBtn.Text = "OTHER"; otherTabBtn.TextColor3 = Color3.fromRGB(180,180,180); otherTabBtn.BackgroundTransparency = 1; otherTabBtn.Font = Enum.Font.GothamBold; otherTabBtn.TextSize = 16
+
+-- Страницы
+local farmPage = Instance.new("ScrollingFrame", mainFrame)
+farmPage.Size = UDim2.new(1, -30, 1, -120); farmPage.Position = UDim2.new(0, 15, 0, 110); farmPage.BackgroundTransparency = 1; farmPage.ScrollBarThickness = 0
+local otherPage = Instance.new("ScrollingFrame", mainFrame)
+otherPage.Size = UDim2.new(1, -30, 1, -120); otherPage.Position = UDim2.new(0, 15, 0, 110); otherPage.BackgroundTransparency = 1; otherPage.Visible = false; otherPage.ScrollBarThickness = 0
+
+Instance.new("UIListLayout", farmPage).Padding = UDim.new(0, 12)
+Instance.new("UIListLayout", otherPage).Padding = UDim.new(0, 12)
+
+farmTabBtn.MouseButton1Click:Connect(function() farmPage.Visible = true; otherPage.Visible = false; farmTabBtn.TextColor3 = Color3.new(1,1,1); otherTabBtn.TextColor3 = Color3.fromRGB(180,180,180) end)
+otherTabBtn.MouseButton1Click:Connect(function() farmPage.Visible = false; otherPage.Visible = true; otherTabBtn.TextColor3 = Color3.new(1,1,1); farmTabBtn.TextColor3 = Color3.fromRGB(180,180,180) end)
+
+local function createToggle(parent, text, callback)
+    local active = false
+    local btn = Instance.new("TextButton", parent)
+    btn.Size = UDim2.new(1, 0, 0, 45); btn.BackgroundColor3 = Color3.new(1, 1, 1); btn.BackgroundTransparency = 0.92
+    btn.Text = (text == "UNLOAD") and "UNLOAD" or (text .. ": OFF")
+    btn.TextColor3 = Color3.new(1, 1, 1); btn.Font = Enum.Font.GothamBold; btn.TextSize = 16
+    Instance.new("UICorner", btn); local s = Instance.new("UIStroke", btn); s.Color = Color3.fromRGB(255, 255, 255); s.Transparency = 0.8
+    
+    local function updateVisuals(newState)
+        active = newState
+        if text ~= "BIND FLY" and text ~= "ONE-TIME STEAL" and text ~= "UNLOAD" then
+            btn.Text = text .. ": " .. (active and "ON" or "OFF")
+        end
+        TweenService:Create(btn, TweenInfo.new(0.3), {BackgroundTransparency = active and 0.85 or 0.92}):Play()
+        TweenService:Create(s, TweenInfo.new(0.3), {Transparency = active and 0.4 or 0.8}):Play()
+    end
+
+    btn.MouseButton1Click:Connect(function() updateVisuals(not active) callback(active, btn) end)
+    return btn, updateVisuals
+end
+
+local function createSlider(parent, text, min, max, default, callback)
+    local frame = Instance.new("Frame", parent); frame.Size = UDim2.new(1, 0, 0, 65); frame.BackgroundTransparency = 1
+    local label = Instance.new("TextLabel", frame); label.Size = UDim2.new(1, 0, 0, 25); label.Text = text .. ": " .. default; label.TextColor3 = Color3.new(1,1,1); label.BackgroundTransparency = 1; label.Font = Enum.Font.GothamBold; label.TextSize = 14
+    local bar = Instance.new("Frame", frame); bar.Size = UDim2.new(1, -10, 0, 8); bar.Position = UDim2.new(0, 5, 0.7, 0); bar.BackgroundColor3 = Color3.new(0,0,0); bar.BackgroundTransparency = 0.5
+    Instance.new("UICorner", bar); local fill = Instance.new("Frame", bar); fill.Size = UDim2.new((default-min)/(max-min), 0, 1, 0); fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255); Instance.new("UICorner", fill)
+    bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            local move; move = UserInputService.InputChanged:Connect(function(m)
+                if m.UserInputType == Enum.UserInputType.MouseMovement then
+                    local rel = math.clamp((UserInputService:GetMouseLocation().X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+                    fill.Size = UDim2.new(rel, 0, 1, 0); local val = math.floor(min + (rel * (max - min))); label.Text = text .. ": " .. val; callback(val)
+                end
+            end)
+            local release; release = UserInputService.InputEnded:Connect(function(u) if u.UserInputType == Enum.UserInputType.MouseButton1 then move:Disconnect(); release:Disconnect() end end)
+        end
+    end)
+end
+
+-- [AUTOFARM]
+createToggle(farmPage, "ONE-TIME STEAL", function(_, btn)
+    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not root then return end; local oldPos = root.CFrame; btn.Text = "STEALING..."
+    task.spawn(function()
+        pcall(function()
+            for _, obj in pairs(workspace:GetDescendants()) do
+                if (obj.Name == "Collect" or obj.Name == "Collector" or obj.Name == "Giver") and obj:IsA("BasePart") then
+                    local owner = obj.Parent:FindFirstChild("Owner") or obj.Parent.Parent:FindFirstChild("Owner")
+                    if owner and owner.Value ~= player.Name and owner.Value ~= "" then root.CFrame = obj.CFrame; task.wait(0.35) end
+                end
+            end
+        end)
+        root.CFrame = oldPos; btn.Text = "ONE-TIME STEAL"
+    end)
+end)
+
+-- [OTHER]
+local flyBindBtn = createToggle(otherPage, "BIND FLY", function(_, btn) isBindingFly = true; btn.Text = "PRESS KEY..." end)
+flyBindBtn.Text = "BIND FLY: [" .. FLY_BIND.Name .. "]"
+
+local flyBtn, updateFlyVisuals = createToggle(otherPage, "FLY", function(state) 
+    flying = state 
+    if player.Character and player.Character:FindFirstChildOfClass("Humanoid") then player.Character:FindFirstChildOfClass("Humanoid").PlatformStand = flying end
+end)
+flyButtonReference = updateFlyVisuals
+
+createToggle(otherPage, "ESP PLAYERS", function(state) espActive = state end)
+createToggle(otherPage, "INF JUMP", function(state) infJumpActive = state end)
+createToggle(otherPage, "NOCLIP", function(state) noclipActive = state end)
+createToggle(otherPage, "USE WALKSPEED", function(state) walkSpeedEnabled = state end)
+createSlider(otherPage, "WS VALUE", 16, 500, 16, function(v) walkSpeedValue = v end)
+createSlider(otherPage, "FLY SPEED", 10, 500, 60, function(v) flySpeed = v end)
+
+createToggle(otherPage, "UNLOAD", function()
+    flying = false; noclipActive = false; espActive = false; infJumpActive = false; walkSpeedEnabled = false
+    if player.Character and player.Character:FindFirstChildOfClass("Humanoid") then player.Character:FindFirstChildOfClass("Humanoid").PlatformStand = false end
+    for _, p in pairs(Players:GetPlayers()) do if p.Character and p.Character:FindFirstChild("ESPHighlight") then p.Character.ESPHighlight:Destroy() end end
+    screenGui:Destroy()
+end)
+
+-- ЛОГИКА
+RunService.RenderStepped:Connect(function()
+    if not screenGui.Parent then return end
+    local char = player.Character; if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if flying and root then
+        local cam = workspace.CurrentCamera.CFrame; local dir = Vector3.new(0,0,0)
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir = dir + cam.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir = dir - cam.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir = dir - cam.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir = dir + cam.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0,1,0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then dir = dir - Vector3.new(0,1,0) end
+        root.Velocity = Vector3.new(0,0.1,0); root.CFrame = CFrame.new(root.Position, root.Position + cam.LookVector)
+        if dir.Magnitude > 0 then root.CFrame = root.CFrame + (dir * (flySpeed / 50)) end
+    end
+    if espActive then
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= player and p.Character then
+                local h = p.Character:FindFirstChild("ESPHighlight") or Instance.new("Highlight", p.Character)
+                h.Name = "ESPHighlight"; h.FillColor = Color3.fromRGB(120, 0, 255); h.Enabled = true
+            end
+        end
+    else
+        for _, p in pairs(Players:GetPlayers()) do if p.Character and p.Character:FindFirstChild("ESPHighlight") then p.Character.ESPHighlight.Enabled = false end end
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not screenGui.Parent then return end
+    local char = player.Character; if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart"); local hum = char:FindFirstChildOfClass("Humanoid")
+    if walkSpeedEnabled and not flying and hum and root and hum.MoveDirection.Magnitude > 0 then
+        root.CFrame = root.CFrame + (hum.MoveDirection * (walkSpeedValue / 100))
+    end
+    for _, v in pairs(char:GetDescendants()) do
+        if v:IsA("BasePart") then if noclipActive then v.CanCollide = false end end
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if not screenGui.Parent or gpe then return end
+    if isBindingFly then
+        FLY_BIND = input.KeyCode; flyBindBtn.Text = "BIND FLY: [" .. FLY_BIND.Name .. "]"; isBindingFly = false
+    elseif input.KeyCode == FLY_BIND then
+        flying = not flying; if flyButtonReference then flyButtonReference(flying) end
+        if player.Character:FindFirstChildOfClass("Humanoid") then player.Character:FindFirstChildOfClass("Humanoid").PlatformStand = flying end
+    elseif input.KeyCode == BIND_KEY then
+        menuVisible = not menuVisible; mainFrame.Visible = menuVisible
+    end
+end)
+
+UserInputService.JumpRequest:Connect(function() if infJumpActive and player.Character then player.Character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping") end end)
+
+local function createNotify()
+    local f = Instance.new("Frame", screenGui); f.Size = UDim2.new(0, 220, 0, 60); f.Position = UDim2.new(1, 20, 1, -80); f.BackgroundColor3 = Color3.fromRGB(30, 30, 30); Instance.new("UICorner", f)
+    Instance.new("UIStroke", f).Color = Color3.fromRGB(120, 0, 255)
+    local t = Instance.new("TextLabel", f); t.Size = UDim2.new(1, 0, 1, 0); t.Text = "SkickerNigga Loaded\nBind: [ ; ]"; t.TextColor3 = Color3.new(1,1,1); t.Font = Enum.Font.GothamBold; t.BackgroundTransparency = 1; t.TextSize = 14
+    f:TweenPosition(UDim2.new(1, -240, 1, -80), "Out", "Back", 0.5)
+    task.delay(10, function() if f.Parent then f:TweenPosition(UDim2.new(1, 20, 1, -80), "In", "Quad", 0.5); task.wait(0.5); f:Destroy() end end)
+end
+createNotify()
